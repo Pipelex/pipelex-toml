@@ -4,6 +4,7 @@ import { CliValidationBackend } from './cliValidationBackend';
 import { ApiValidationBackend } from './apiValidationBackend';
 import { ApiCapabilityGate } from './apiCapabilityGate';
 import { resolveApiToken } from './apiKey';
+import { WithheldFilesNotice } from './withheldFilesNotice';
 
 /**
  * The `pipelex.backend` default. Must match the setting's `default` in
@@ -31,11 +32,13 @@ export const REMOTE_CONSENT_KEY_PREFIX = 'pipelex.api.methodTreeConsent.';
  *
  * Settings are read per call (resource scope) so a `pipelex.backend` /
  * `pipelex.api.baseUrl` change takes effect on the next save without reloading.
- * A single {@link ApiCapabilityGate} and the per-host remote-consent state are held
- * here and shared across the cheap, per-call backend instances.
+ * A single {@link ApiCapabilityGate}, a single {@link WithheldFilesNotice} and the
+ * per-host remote-consent state are held here and shared across the cheap, per-call
+ * backend instances.
  */
 export class BackendFactory {
     private readonly capabilityGate: ApiCapabilityGate;
+    private readonly withheldFiles: WithheldFilesNotice;
     /** Hosts the user declined to send to during this session — not asked again until a reload. */
     private readonly declinedHosts = new Set<string>();
 
@@ -44,6 +47,7 @@ export class BackendFactory {
         private readonly output: vscode.OutputChannel,
     ) {
         this.capabilityGate = new ApiCapabilityGate(output);
+        this.withheldFiles = new WithheldFilesNotice(output);
     }
 
     /**
@@ -65,6 +69,7 @@ export class BackendFactory {
             baseUrl,
             getToken: () => resolveApiToken(this.context.secrets),
             capabilityGate: this.capabilityGate,
+            withheldFiles: this.withheldFiles,
             confirmRemote: url => this.confirmRemote(url),
             output: this.output,
         });
@@ -73,8 +78,8 @@ export class BackendFactory {
     /**
      * Per-host confirmation before a method's files leave the machine, fired before
      * the first remote request. The prompt states that the saved file's WHOLE
-     * method tree is sent, every file of it and not just the active file, and that
-     * the API may keep the files it receives.
+     * method tree is sent, not just the active file, with what is kept out of it,
+     * and that the API may keep the files it receives.
      *
      * The API backend is the default, so this reaches users who never chose it:
      * the wording says what validation does rather than assuming they picked a
@@ -102,9 +107,10 @@ export class BackendFactory {
                     `validation, not just the active file: every file under the method's root (the nearest ` +
                     `directory holding METHODS.toml, else the saved file's directory), such as its other .mthds ` +
                     `files, templates and Python modules, except files and directories whose names start with a ` +
-                    `dot and what a .gitignore inside the tree or the manifest's exclude keeps out. The API may ` +
-                    `keep the files it receives in your organization's storage. To keep your files on this ` +
-                    `machine, cancel and set pipelex.backend to cli, which validates with a local pipelex-agent.`,
+                    `dot and what a .gitignore inside the tree or the manifest's exclude keeps out. Files recognized ` +
+                    `as secrets by their name or by a known key format are left out too. The API may keep the files it ` +
+                    `receives in your organization's storage. To keep your files on this machine, cancel and set ` +
+                    `pipelex.backend to cli, which validates with a local pipelex-agent.`,
             },
             SEND_TO_API_CHOICE,
         );

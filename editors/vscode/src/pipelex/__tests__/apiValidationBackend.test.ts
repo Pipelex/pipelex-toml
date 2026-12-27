@@ -85,6 +85,7 @@ type _UnreachableErrorFields = Pick<RealApiUnreachableError, 'networkCode'>;
 type _TransferErrorFields = Pick<RealMethodFileTransferError, 'reason' | 'status'>;
 
 import { ApiCapabilityGate } from '../validation/apiCapabilityGate';
+import { WithheldFilesNotice } from '../validation/withheldFilesNotice';
 import { AnalyzeAbortError, BackendError } from '../validation/backend';
 
 // ---------- Method trees on disk ----------
@@ -139,6 +140,7 @@ function makeBackend(opts?: { baseUrl?: string; confirmRemote?: () => Promise<bo
         baseUrl: opts?.baseUrl ?? 'http://localhost:8081',
         getToken: async () => token,
         capabilityGate: new ApiCapabilityGate(output),
+        withheldFiles: new WithheldFilesNotice(output),
         confirmRemote: opts?.confirmRemote ?? (async () => true),
         output,
     });
@@ -743,6 +745,7 @@ describe('ApiValidationBackend', () => {
             baseUrl: 'http://localhost:8081',
             getToken: async () => { throw new Error('keychain locked'); },
             capabilityGate: new ApiCapabilityGate(output),
+            withheldFiles: new WithheldFilesNotice(output),
             confirmRemote: async () => true,
             output,
         });

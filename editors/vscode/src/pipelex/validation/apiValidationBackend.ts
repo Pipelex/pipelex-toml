@@ -8,8 +8,10 @@ import {
     MethodFileTransferError,
     PipelineRequestError,
     RequestArgumentError,
+    SecretFileRefusedError,
+    withheldFilesOf,
 } from '@pipelex/sdk';
-import type { PipelexInvalidReport, PipelexValidationReport, PipelexValidationResult } from '@pipelex/sdk';
+import type { PipelexInvalidReport, PipelexValidationReport, PipelexValidationResult, SecretFinding } from '@pipelex/sdk';
 import { listMethodTree, MethodTreeError, TreeLimitExceededError } from 'mthds';
 import type { MethodTree } from 'mthds';
 import { AnalyzeAbortError, BackendError } from './backend';
@@ -18,6 +20,7 @@ import { asSentence, isRecord, problemFacts, readProblemItems, readProblemSummar
 import { isHostedPipelexApi, PIPELEX_API_PROBLEM_ITEMS_VERSION, type ApiCapabilityGate } from './apiCapabilityGate';
 import { formatSemver } from './agentCliVersion';
 import { PIPELEX_PLATFORM_URL, SET_API_KEY_COMMAND } from './apiKey';
+import type { WithheldFilesNotice } from './withheldFilesNotice';
 
 export interface ApiBackendDeps {
     /** Base URL of the API server (read fresh per analysis so a settings change takes effect). */
@@ -26,6 +29,8 @@ export interface ApiBackendDeps {
     getToken: () => Promise<string | undefined>;
     /** Warn-once capability gate, shared across analyses. */
     capabilityGate: ApiCapabilityGate;
+    /** Tells the user which files the client left out of a tree, shared across analyses. */
+    withheldFiles: WithheldFilesNotice;
     /**
      * One-time confirmation before sending bundle contents to a non-localhost host.
      * Returns `true` to proceed. Only consulted for remote base URLs.
@@ -45,7 +50,9 @@ export interface ApiBackendDeps {
  * itself, and holds every file the rule keeps (every bundle, and every file a
  * step reads, such as a `PipeDocGen` step's template), under the limits the
  * deployment announces. The client sends it inline when small and by hash
- * otherwise, uploading only the files the API lacks. The saved file must be a
+ * otherwise, uploading only the files the API lacks. It leaves out each file that
+ * looks like a secret, which the user is told by name, and refuses the tree when
+ * that file is a bundle or the root `METHODS.toml`. The saved file must be a
  * file of that tree: one the rule keeps out is not validated at all, since a
  * verdict on the tree would say nothing about it. The saved file is
  * `request.savedUri`, the file saved or opened, and never the graph primary
@@ -218,7 +225,30 @@ export class ApiValidationBackend implements ValidationBackend {
         if (signal.aborted) {
             throw new AnalyzeAbortError();
         }
-        return client.validate({ tree }, true, { timeoutMs: remainingMs(deadline), signal });
+        // `treePathOf` found the saved file under the root, so there is one.
+        const root = tree.root!;
+        try {
+            const report = await client.validate({ tree }, true, { timeoutMs: remainingMs(deadline), signal });
+            this.reportWithheldFiles(root, report.withheldFiles ?? [], signal);
+            return report;
+        } catch (err: unknown) {
+            // A failure names the files left out too, one of them being perhaps what the
+            // API missed. One that names none means that every file was fit to send only
+            // when it came after the files were read; any other says nothing of the tree,
+            // so what was told of it stands.
+            const withheld = withheldFilesOf(err);
+            if (withheld.length > 0 || cameAfterScreening(err)) {
+                this.reportWithheldFiles(root, withheld, signal);
+            }
+            throw err;
+        }
+    }
+
+    /** Tell the user what stayed home, unless the save was superseded or timed out: the next one tells it. */
+    private reportWithheldFiles(root: string, files: readonly SecretFinding[], signal: AbortSignal): void {
+        if (!signal.aborted) {
+            this.deps.withheldFiles.report(root, files);
+        }
     }
 
     /**
@@ -350,6 +380,13 @@ export class ApiValidationBackend implements ValidationBackend {
             });
         }
 
+        // A bundle or the root METHODS.toml looks like a secret, or every file of the
+        // tree does. Nothing was sent, since the method without it is another method.
+        if (err instanceof SecretFileRefusedError) {
+            const refusal = secretRefusalMessage(err, baseUrl);
+            throw new BackendError({ kind: 'tree', logMessage: refusal, userMessage: refusal });
+        }
+
         // The client refused the tree before sending it, such as one heavier than an
         // API with no blob store takes inline. Nothing was sent.
         if (err instanceof RequestArgumentError) {
@@ -432,6 +469,14 @@ async function treePathOf(savedPath: string, root: string | null): Promise<strin
     return relativePath.split(path.sep).join('/').normalize('NFC');
 }
 
+/**
+ * Whether a failure of `validate` shows that the client had read the whole tree and
+ * looked for secrets in it, which it does before anything goes over the network.
+ */
+function cameAfterScreening(err: unknown): boolean {
+    return err instanceof ApiResponseError || err instanceof ApiUnreachableError || err instanceof MethodFileTransferError;
+}
+
 /** Why the saved file was not validated: its method tree does not hold it. */
 function outsideTreeMessage(savedPath: string, tree: MethodTree): string {
     const root = tree.root ?? path.dirname(savedPath);
@@ -455,6 +500,20 @@ function treeRefusalMessage(err: MethodTreeError): string {
             `METHODS.toml, or give the method a directory of its own.`;
     }
     return `The method tree could not be sent for validation: ${asSentence(err.message)}`;
+}
+
+/**
+ * Plain-text guidance for a tree refused for a file that looks like a secret. The
+ * client's message names the files that refuse it and what to do; the other files
+ * that look like secrets, which would only have been left out, follow. Neither
+ * quotes what a file holds.
+ */
+function secretRefusalMessage(err: SecretFileRefusedError, baseUrl: string): string {
+    const refusal = asSentence(`The method tree could not be sent to the Pipelex API at ${baseUrl}: ${err.message}`);
+    const others = err.files.map(file => `'${file.path}' (${file.reason})`).filter(named => !err.message.includes(named));
+    return others.length === 0
+        ? refusal
+        : `${refusal} These files look like secrets too, and would be left out: ${others.join(', ')}.`;
 }
 
 /** Localhost / loopback host → privacy confirmation is skipped. */
