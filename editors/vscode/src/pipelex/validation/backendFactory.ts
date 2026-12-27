@@ -108,8 +108,8 @@ export class BackendFactory {
                     `directory holding METHODS.toml, else the saved file's directory), such as its other .mthds ` +
                     `files, templates and Python modules, except files and directories whose names start with a ` +
                     `dot and what a .gitignore inside the tree or the manifest's exclude keeps out. Files recognized ` +
-                    `as secrets by their name or by a known key format are left out too. The API may keep the files it receives in your organization's storage. To keep your files on this ` +
-                    `machine, cancel and set pipelex.backend to cli, which validates with a local pipelex-agent.`,
+                    `as secrets by their name or by a known key format are left out too. The API may keep the files it ` +
+                    `receives in your organization's storage. To keep your files on this machine, cancel and set pipelex.backend to cli, which validates with a local pipelex-agent.`,
             },
             SEND_TO_API_CHOICE,
         );
