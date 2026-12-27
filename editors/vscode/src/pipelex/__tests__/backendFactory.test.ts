@@ -111,6 +111,7 @@ describe('BackendFactory — remote-send consent', () => {
         expect(options.detail).toContain('not just the active file');
         expect(options.detail).toContain('templates and Python modules');
         expect(options.detail).toContain('METHODS.toml');
+        expect(options.detail).toContain('Files recognized as secrets by their name or by a known key format are left out');
         expect(options.detail).toContain('https://api.pipelex.com');
         // The way to keep files local.
         expect(options.detail).toContain('pipelex.backend to cli');

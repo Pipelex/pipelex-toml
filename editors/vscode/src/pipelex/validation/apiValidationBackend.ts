@@ -233,10 +233,11 @@ export class ApiValidationBackend implements ValidationBackend {
             return report;
         } catch (err: unknown) {
             // A failure names the files left out too, one of them being perhaps what the
-            // API missed. One that names none says nothing of the tree, since it may have
-            // come before the files were read, so what was told of it stands.
+            // API missed. One that names none means that every file was fit to send only
+            // when it came after the files were read; any other says nothing of the tree,
+            // so what was told of it stands.
             const withheld = withheldFilesOf(err);
-            if (withheld.length > 0) {
+            if (withheld.length > 0 || cameAfterScreening(err)) {
                 this.reportWithheldFiles(root, withheld, signal);
             }
             throw err;
@@ -466,6 +467,14 @@ async function treePathOf(savedPath: string, root: string | null): Promise<strin
         return undefined;
     }
     return relativePath.split(path.sep).join('/').normalize('NFC');
+}
+
+/**
+ * Whether a failure of `validate` shows that the client had read the whole tree and
+ * looked for secrets in it, which it does before anything goes over the network.
+ */
+function cameAfterScreening(err: unknown): boolean {
+    return err instanceof ApiResponseError || err instanceof ApiUnreachableError || err instanceof MethodFileTransferError;
 }
 
 /** Why the saved file was not validated: its method tree does not hold it. */

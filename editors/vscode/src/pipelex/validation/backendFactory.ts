@@ -78,8 +78,8 @@ export class BackendFactory {
     /**
      * Per-host confirmation before a method's files leave the machine, fired before
      * the first remote request. The prompt states that the saved file's WHOLE
-     * method tree is sent, every file of it and not just the active file, and that
-     * the API may keep the files it receives.
+     * method tree is sent, not just the active file, with what is kept out of it,
+     * and that the API may keep the files it receives.
      *
      * The API backend is the default, so this reaches users who never chose it:
      * the wording says what validation does rather than assuming they picked a
@@ -107,8 +107,8 @@ export class BackendFactory {
                     `validation, not just the active file: every file under the method's root (the nearest ` +
                     `directory holding METHODS.toml, else the saved file's directory), such as its other .mthds ` +
                     `files, templates and Python modules, except files and directories whose names start with a ` +
-                    `dot and what a .gitignore inside the tree or the manifest's exclude keeps out. The API may ` +
-                    `keep the files it receives in your organization's storage. To keep your files on this ` +
+                    `dot and what a .gitignore inside the tree or the manifest's exclude keeps out. Files recognized ` +
+                    `as secrets by their name or by a known key format are left out too. The API may keep the files it receives in your organization's storage. To keep your files on this ` +
                     `machine, cancel and set pipelex.backend to cli, which validates with a local pipelex-agent.`,
             },
             SEND_TO_API_CHOICE,

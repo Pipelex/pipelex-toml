@@ -203,9 +203,17 @@ describe('ApiValidationBackend — files that look like secrets', () => {
         expect(err.kind).toBe('api-error');
         expect(toasts()).toHaveLength(1);
         expect(toasts()[0]).toContain('credentials.json');
-        // The failure after it says nothing new of the tree.
+        // The same list is not told again, failure or not.
         await session.validate(path.join(dir, 'a.mthds')).catch(e => e);
         expect(toasts()).toHaveLength(1);
+
+        // A refused request that left nothing out counts too: the file is news once it is back.
+        fs.rmSync(path.join(dir, 'credentials.json'));
+        await session.validate(path.join(dir, 'a.mthds')).catch(e => e);
+        expect(toasts()).toHaveLength(1);
+        writeFiles(dir, { 'credentials.json': '{}' });
+        await session.validate(path.join(dir, 'a.mthds')).catch(e => e);
+        expect(toasts()).toHaveLength(2);
     });
 
     it('says nothing when every file is sent', async () => {
