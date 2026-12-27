@@ -873,11 +873,11 @@
   "dependencies": {
     "@pipelex/lsp": "portal:../../js/lsp",
     "@pipelex/mthds-ui": "npm:0.81.0",
-    "@pipelex/sdk": "0.90.0",
+    "@pipelex/sdk": "0.95.0",
     "deep-equal": "^2.2.3",
     "encoding": "^0.1.13",
     "fast-glob": "^3.3.2",
-    "mthds": "^0.48.1",
+    "mthds": "^0.49.0",
     "node-fetch": "^3.3.2",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",

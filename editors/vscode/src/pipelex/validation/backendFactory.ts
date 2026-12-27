@@ -4,6 +4,7 @@ import { CliValidationBackend } from './cliValidationBackend';
 import { ApiValidationBackend } from './apiValidationBackend';
 import { ApiCapabilityGate } from './apiCapabilityGate';
 import { resolveApiToken } from './apiKey';
+import { WithheldFilesNotice } from './withheldFilesNotice';
 
 /**
  * The `pipelex.backend` default. Must match the setting's `default` in
@@ -31,11 +32,13 @@ export const REMOTE_CONSENT_KEY_PREFIX = 'pipelex.api.methodTreeConsent.';
  *
  * Settings are read per call (resource scope) so a `pipelex.backend` /
  * `pipelex.api.baseUrl` change takes effect on the next save without reloading.
- * A single {@link ApiCapabilityGate} and the per-host remote-consent state are held
- * here and shared across the cheap, per-call backend instances.
+ * A single {@link ApiCapabilityGate}, a single {@link WithheldFilesNotice} and the
+ * per-host remote-consent state are held here and shared across the cheap, per-call
+ * backend instances.
  */
 export class BackendFactory {
     private readonly capabilityGate: ApiCapabilityGate;
+    private readonly withheldFiles: WithheldFilesNotice;
     /** Hosts the user declined to send to during this session — not asked again until a reload. */
     private readonly declinedHosts = new Set<string>();
 
@@ -44,6 +47,7 @@ export class BackendFactory {
         private readonly output: vscode.OutputChannel,
     ) {
         this.capabilityGate = new ApiCapabilityGate(output);
+        this.withheldFiles = new WithheldFilesNotice(output);
     }
 
     /**
@@ -65,6 +69,7 @@ export class BackendFactory {
             baseUrl,
             getToken: () => resolveApiToken(this.context.secrets),
             capabilityGate: this.capabilityGate,
+            withheldFiles: this.withheldFiles,
             confirmRemote: url => this.confirmRemote(url),
             output: this.output,
         });
