@@ -8,16 +8,19 @@ import {
     MethodFileTransferError,
     PipelineRequestError,
     RequestArgumentError,
+    SecretFileRefusedError,
+    withheldFilesOf,
 } from '@pipelex/sdk';
-import type { PipelexValidationReport, PipelexValidationResult } from '@pipelex/sdk';
+import type { PipelexInvalidReport, PipelexValidationReport, PipelexValidationResult, SecretFinding } from '@pipelex/sdk';
 import { listMethodTree, MethodTreeError, TreeLimitExceededError } from 'mthds';
 import type { MethodTree } from 'mthds';
 import { AnalyzeAbortError, BackendError } from './backend';
 import type { AnalyzeOptions, BackendErrorAction, BundleAnalysis, BundleRequest, ValidationBackend, ValidationOutcome } from './backend';
-import { asSentence, problemFacts, readProblemItems, readProblemSummary, withNextStep } from './problemItems';
+import { asSentence, isRecord, problemFacts, readProblemItems, readProblemSummary, withNextStep } from './problemItems';
 import { isHostedPipelexApi, PIPELEX_API_PROBLEM_ITEMS_VERSION, type ApiCapabilityGate } from './apiCapabilityGate';
 import { formatSemver } from './agentCliVersion';
 import { PIPELEX_PLATFORM_URL, SET_API_KEY_COMMAND } from './apiKey';
+import type { WithheldFilesNotice } from './withheldFilesNotice';
 
 export interface ApiBackendDeps {
     /** Base URL of the API server (read fresh per analysis so a settings change takes effect). */
@@ -26,6 +29,8 @@ export interface ApiBackendDeps {
     getToken: () => Promise<string | undefined>;
     /** Warn-once capability gate, shared across analyses. */
     capabilityGate: ApiCapabilityGate;
+    /** Tells the user which files the client left out of a tree, shared across analyses. */
+    withheldFiles: WithheldFilesNotice;
     /**
      * One-time confirmation before sending bundle contents to a non-localhost host.
      * Returns `true` to proceed. Only consulted for remote base URLs.
@@ -45,7 +50,9 @@ export interface ApiBackendDeps {
  * itself, and holds every file the rule keeps (every bundle, and every file a
  * step reads, such as a `PipeDocGen` step's template), under the limits the
  * deployment announces. The client sends it inline when small and by hash
- * otherwise, uploading only the files the API lacks. The saved file must be a
+ * otherwise, uploading only the files the API lacks. It leaves out each file that
+ * looks like a secret, which the user is told by name, and refuses the tree when
+ * that file is a bundle or the root `METHODS.toml`. The saved file must be a
  * file of that tree: one the rule keeps out is not validated at all, since a
  * verdict on the tree would say nothing about it. The saved file is
  * `request.savedUri`, the file saved or opened, and never the graph primary
@@ -141,30 +148,16 @@ export class ApiValidationBackend implements ValidationBackend {
             this.handleError(err, baseUrl);
         }
 
-        // A 200 must carry a JSON object with `is_valid`. The `mthds` client
-        // JSON.parses the body without shape-validating it, so a `null`/primitive
-        // body slips through as `report` — and reading `report.is_valid` below would
-        // throw a TypeError that escapes `handleError` to the generic error path.
-        // Treat a non-object body as a malformed (no-verdict) response, mirroring the
-        // missing-`errors` contract violation handled further down.
-        if (report === null || typeof report !== 'object') {
-            throw new BackendError({
-                kind: 'api-error',
-                logMessage: `Pipelex API returned a non-object /validate body at ${baseUrl}`,
-                userMessage: apiMalformedBodyMessage(baseUrl),
-            });
-        }
-
         // 200-diagnostic: the verdict is in the body, not the status. An invalid
         // bundle is a produced verdict (`is_valid: false`), not a transport error.
         // (The extension tsconfig is `strict:false`, where boolean-literal
         // discriminants don't narrow — read `is_valid` and cast the arm explicitly.)
-        // The SDK still types the invalid arm as the `validation_errors[]` problem
-        // items replaced, so the items are read loosely off the body itself.
-        const body = report as unknown as Record<string, unknown>;
-        const warnings = readProblemItems(body.warnings);
+        // The SDK reads both lists member by member, skipping an entry that names no
+        // fault, and `readProblemItems` turns them into the item both backends share.
+        // An invalid verdict may carry warnings too, which the SDK does not type.
+        const warnings = readProblemItems((report as PipelexValidationReport).warnings);
         if (report.is_valid === false) {
-            const errors = readProblemItems(body.errors);
+            const errors = readProblemItems((report as PipelexInvalidReport).errors);
             // The runtime's structured-info invariant is total: an invalid verdict
             // ALWAYS carries a non-empty `errors[]`. An `is_valid: false` body with
             // no readable item is a backend/contract violation, NOT an empty invalid
@@ -232,7 +225,30 @@ export class ApiValidationBackend implements ValidationBackend {
         if (signal.aborted) {
             throw new AnalyzeAbortError();
         }
-        return client.validate({ tree }, true, { timeoutMs: remainingMs(deadline), signal });
+        // `treePathOf` found the saved file under the root, so there is one.
+        const root = tree.root!;
+        try {
+            const report = await client.validate({ tree }, true, { timeoutMs: remainingMs(deadline), signal });
+            this.reportWithheldFiles(root, report.withheldFiles ?? [], signal);
+            return report;
+        } catch (err: unknown) {
+            // A failure names the files left out too, one of them being perhaps what the
+            // API missed. One that names none means that every file was fit to send only
+            // when it came after the files were read; any other says nothing of the tree,
+            // so what was told of it stands.
+            const withheld = withheldFilesOf(err);
+            if (withheld.length > 0 || cameAfterScreening(err)) {
+                this.reportWithheldFiles(root, withheld, signal);
+            }
+            throw err;
+        }
+    }
+
+    /** Tell the user what stayed home, unless the save was superseded or timed out: the next one tells it. */
+    private reportWithheldFiles(root: string, files: readonly SecretFinding[], signal: AbortSignal): void {
+        if (!signal.aborted) {
+            this.deps.withheldFiles.report(root, files);
+        }
     }
 
     /**
@@ -301,10 +317,23 @@ export class ApiValidationBackend implements ValidationBackend {
             // one-click remedies; everything else (a request-shape 422, a bad
             // request, a 5xx) is a generic api-error.
             // The body is a problem document: its code names the situation, and the
-            // request id is what finds the server's log lines for this request.
-            const problem = readProblemSummary(err.problemDocument);
-            const facts = problemFacts(problem?.code, err.requestId ?? problem?.requestId);
-            const logMessage = `Pipelex API ${err.status} at ${baseUrl}: ${err.serverMessage ?? err.statusText}${facts}`;
+            // request id is what finds the server's log lines for this request. It is
+            // read off the body and not off `err.problem`, because the SDK words a
+            // problem of its own for an answer that carries none, such as a proxy's,
+            // whose sentence and code the server never sent.
+            const body = answerBody(err);
+            const problem = readProblemSummary(body);
+            const facts = problemFacts(problem?.code, bodyRequestId(body) ?? err.requestId);
+            const said = serverMessage(body) ?? err.statusText;
+            // A success the SDK could not read: a body that is not JSON, or not an object.
+            if (err.status >= 200 && err.status < 300) {
+                throw new BackendError({
+                    kind: 'api-error',
+                    logMessage: `Pipelex API returned an unreadable answer at ${baseUrl}: ${err.message}${facts}`,
+                    userMessage: apiUnreadableAnswerMessage(baseUrl),
+                });
+            }
+            const logMessage = `Pipelex API ${err.status} at ${baseUrl}: ${said}${facts}`;
             if (err.status === 401 || err.status === 403) {
                 throw new BackendError({
                     kind: 'auth',
@@ -316,14 +345,14 @@ export class ApiValidationBackend implements ValidationBackend {
             throw new BackendError({
                 kind: 'api-error',
                 logMessage,
-                userMessage: apiResponseMessage(err, baseUrl, problem?.nextStep),
+                userMessage: apiResponseMessage(err.status, said, baseUrl, problem?.nextStep),
             });
         }
 
         if (err instanceof ApiUnreachableError) {
             throw new BackendError({
                 kind: 'unreachable',
-                logMessage: `Pipelex API unreachable at ${baseUrl} (${err.code ?? 'network error'})`,
+                logMessage: `Pipelex API unreachable at ${baseUrl} (${err.networkCode ?? 'network error'})`,
                 userMessage: unreachableMessage(baseUrl),
             });
         }
@@ -333,9 +362,9 @@ export class ApiValidationBackend implements ValidationBackend {
         // signed link nor storage's body, by the SDK's own rule.
         if (err instanceof MethodFileTransferError) {
             throw new BackendError({
-                kind: err.code === 'unreachable' ? 'unreachable' : 'api-error',
+                kind: err.reason === 'unreachable' ? 'unreachable' : 'api-error',
                 logMessage: `Pipelex API at ${baseUrl}: uploading a file of the method tree failed ` +
-                    `(${err.code}${err.status === undefined ? '' : `, HTTP ${err.status}`}): ${err.message}`,
+                    `(${err.reason}${err.status === undefined ? '' : `, HTTP ${err.status}`}): ${err.message}`,
                 userMessage: asSentence(`Pipelex API at ${baseUrl}: ${err.message}`),
             });
         }
@@ -349,6 +378,13 @@ export class ApiValidationBackend implements ValidationBackend {
                 logMessage: `the method tree could not be sent to ${baseUrl} (${err.code}): ${err.message}`,
                 userMessage: treeRefusalMessage(err),
             });
+        }
+
+        // A bundle or the root METHODS.toml looks like a secret, or every file of the
+        // tree does. Nothing was sent, since the method without it is another method.
+        if (err instanceof SecretFileRefusedError) {
+            const refusal = secretRefusalMessage(err, baseUrl);
+            throw new BackendError({ kind: 'tree', logMessage: refusal, userMessage: refusal });
         }
 
         // The client refused the tree before sending it, such as one heavier than an
@@ -433,6 +469,14 @@ async function treePathOf(savedPath: string, root: string | null): Promise<strin
     return relativePath.split(path.sep).join('/').normalize('NFC');
 }
 
+/**
+ * Whether a failure of `validate` shows that the client had read the whole tree and
+ * looked for secrets in it, which it does before anything goes over the network.
+ */
+function cameAfterScreening(err: unknown): boolean {
+    return err instanceof ApiResponseError || err instanceof ApiUnreachableError || err instanceof MethodFileTransferError;
+}
+
 /** Why the saved file was not validated: its method tree does not hold it. */
 function outsideTreeMessage(savedPath: string, tree: MethodTree): string {
     const root = tree.root ?? path.dirname(savedPath);
@@ -458,6 +502,20 @@ function treeRefusalMessage(err: MethodTreeError): string {
     return `The method tree could not be sent for validation: ${asSentence(err.message)}`;
 }
 
+/**
+ * Plain-text guidance for a tree refused for a file that looks like a secret. The
+ * client's message names the files that refuse it and what to do; the other files
+ * that look like secrets, which would only have been left out, follow. Neither
+ * quotes what a file holds.
+ */
+function secretRefusalMessage(err: SecretFileRefusedError, baseUrl: string): string {
+    const refusal = asSentence(`The method tree could not be sent to the Pipelex API at ${baseUrl}: ${err.message}`);
+    const others = err.files.map(file => `'${file.path}' (${file.reason})`).filter(named => !err.message.includes(named));
+    return others.length === 0
+        ? refusal
+        : `${refusal} These files look like secrets too, and would be left out: ${others.join(', ')}.`;
+}
+
 /** Localhost / loopback host → privacy confirmation is skipped. */
 export function isLocalhost(baseUrl: string): boolean {
     let host: string;
@@ -481,9 +539,38 @@ function unreachableMessage(baseUrl: string): string {
  * Non-auth API response (bad request, 5xx), with the next step its problem
  * document gives. Auth (401/403) is handled by {@link authMessage}.
  */
-function apiResponseMessage(err: ApiResponseError, baseUrl: string, nextStep: string | undefined): string {
-    const sentence = asSentence(`Pipelex API error at ${baseUrl} (HTTP ${err.status}): ${err.serverMessage ?? err.statusText}`);
-    return withNextStep(sentence, nextStep);
+function apiResponseMessage(status: number, said: string, baseUrl: string, nextStep: string | undefined): string {
+    return withNextStep(asSentence(`Pipelex API error at ${baseUrl} (HTTP ${status}): ${said}`), nextStep);
+}
+
+/** The JSON object an API error's answer carried, or undefined when its body is not one. */
+function answerBody(err: ApiResponseError): Record<string, unknown> | undefined {
+    try {
+        const body: unknown = JSON.parse(err.responseBody);
+        return isRecord(body) ? body : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The request id an error's body carries, problem document or not: a gateway's
+ * `{ message, request_id }` has one too, which the SDK reads off a problem
+ * document alone.
+ */
+function bodyRequestId(body: Record<string, unknown> | undefined): string | undefined {
+    const id = body?.request_id;
+    return typeof id === 'string' && id.length > 0 ? id : undefined;
+}
+
+/**
+ * What the server said of its refusal: a problem document's `detail`, or the
+ * `message` a gateway or a proxy answers with, at the top or inside `detail`.
+ */
+function serverMessage(body: Record<string, unknown> | undefined): string | undefined {
+    const detail = body?.detail;
+    const candidates = [detail, isRecord(detail) ? detail.message : undefined, body?.message];
+    return candidates.find((value): value is string => typeof value === 'string' && value.length > 0);
 }
 
 /**
@@ -509,15 +596,15 @@ function apiInvalidContractMessage(baseUrl: string): string {
 }
 
 /**
- * Guidance for a 200 `/validate` body that is not a JSON object (e.g. literal
- * `null` or a primitive). The server was reached and returned 200, but the body
- * is not a verdict at all — a backend/protocol breakdown, surfaced as an api-error
- * like the missing-`errors` case above.
+ * Guidance for a 2xx whose body the SDK could not read (an HTML page, a literal
+ * `null`, an empty body). Any request of a validation can end here, the version
+ * handshake as well as `/validate`, so the sentence names no route; the log line
+ * does. The server was reached, but what answered may not be the API at all.
  */
-function apiMalformedBodyMessage(baseUrl: string): string {
-    return `Pipelex API at ${baseUrl} returned a malformed validation response (not a JSON verdict) — ` +
-        `retry; if it persists, the pipelex-api server may be out of date, or switch ` +
-        `\`pipelex.backend\` to \`cli\`.`;
+function apiUnreadableAnswerMessage(baseUrl: string): string {
+    return `Pipelex API at ${baseUrl} returned a response the extension cannot read (not a JSON object) — ` +
+        `retry; if it persists, check that \`pipelex.api.baseUrl\` points at a Pipelex API and that no proxy ` +
+        `answers in its place, or switch \`pipelex.backend\` to \`cli\`.`;
 }
 
 /**
