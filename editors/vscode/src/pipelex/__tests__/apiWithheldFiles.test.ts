@@ -171,12 +171,12 @@ describe('ApiValidationBackend — files that look like secrets', () => {
         expect(toasts()).toHaveLength(2);
         expect(toasts()[1]).toContain('credentials.json, server.key');
 
-        // Nothing left out any more: nothing to say, and the same file is news once it is back.
+        // Nothing left out any more: nothing to say, and the same list is news once it is back.
         fs.rmSync(path.join(dir, 'credentials.json'));
         fs.rmSync(path.join(dir, 'server.key'));
         await session.validate(path.join(dir, 'a.mthds'));
         expect(toasts()).toHaveLength(2);
-        writeFiles(dir, { 'credentials.json': '{}' });
+        writeFiles(dir, { 'credentials.json': '{}', 'server.key': 'not a deck' });
         await session.validate(path.join(dir, 'a.mthds'));
         expect(toasts()).toHaveLength(3);
         expect(validateBodies).toHaveLength(6);
