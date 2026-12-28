@@ -289,6 +289,40 @@ describe('Output/refines concept references (no modifier)', () => {
   });
 });
 
+describe('Presence markers', () => {
+  async function conceptTexts(lines: string[]): Promise<string[]> {
+    const tokens = await getTokens(lines);
+    return tokens
+      .filter((t) => t.tokenType === TOKEN.mthdsConcept)
+      .map((t) => lines[t.line].substring(t.char, t.char + t.length));
+  }
+
+  it.each(['Contract?', 'Contract??', 'Contract?[]', 'legal.Contract??', 'legal.Contract?[]'])(
+    'colors the concept of output = "%s", not its marker',
+    async (reference) => {
+      expect(await conceptTexts([`output = "${reference}"`])).toEqual(['Contract']);
+    },
+  );
+
+  it.each(['Contract?', 'Contract!', 'Contract?[]', 'legal.Contract!', 'legal.Contract?[]'])(
+    'colors the concept of an input slot declared "%s", in every form',
+    async (reference) => {
+      expect(await conceptTexts([`inputs = { doc = "${reference}" }`])).toEqual(['Contract']);
+      expect(await conceptTexts([`inputs = { doc = { concept = "${reference}" } }`])).toEqual(['Contract']);
+      expect(await conceptTexts(['[pipe.x.inputs]', `doc = "${reference}"`])).toEqual(['Contract']);
+    },
+  );
+
+  // A reference the standard refuses is no concept: the grammar paints it as a string.
+  it.each([
+    ...['Text!', 'Text???', 'Text[]?', 'Text[3]?', 'Text[]??', 'Text![]', 'Text?[3]', 'Text??[]'].map((r) => `output = "${r}"`),
+    ...['Text??', 'Text?!', 'Text[]?', 'Text[]!', 'Text![]', 'Text?[3]', 'Text??[]'].map((r) => `inputs = { doc = "${r}" }`),
+    ...['Text?', 'Text??', 'Text?[]'].map((r) => `refines = "${r}"`),
+  ])('colors no concept in %s', async (line) => {
+    expect(await conceptTexts([line])).toEqual([]);
+  });
+});
+
 describe('Single-line inputs', () => {
   it('colors inputs = { photo = "native.Image" }', async () => {
     const tokens = await getTokens(['inputs = { photo = "native.Image" }']);

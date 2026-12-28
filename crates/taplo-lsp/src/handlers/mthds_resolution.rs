@@ -220,7 +220,7 @@ pub(crate) fn is_model_field(query: &Query) -> bool {
 /// Classify a reference at the cursor position without resolving it in the DOM.
 ///
 /// Determines the reference kind (pipe or concept) and extracts the bare
-/// reference name (stripping domain prefix and multiplicity for concepts).
+/// reference name (stripping domain prefix, presence marker and multiplicity for concepts).
 /// Returns `None` if the cursor is not on a reference field.
 #[allow(clippy::if_same_then_else)] // branches are semantically distinct (key match vs. AST walk)
 pub(crate) fn classify_reference(query: &Query) -> Option<ClassifiedReference> {
@@ -255,8 +255,9 @@ pub(crate) fn classify_reference(query: &Query) -> Option<ClassifiedReference> {
         return None;
     }
 
-    // For concept references, strip multiplicity suffix (e.g. "Slide[]" → "Slide",
-    // "Page[5]" → "Page") and optional domain prefix (e.g. "images.Photo" → "Photo").
+    // For concept references, strip the presence marker and the multiplicity suffix
+    // (e.g. "Slide?[]" → "Slide", "Page[5]" → "Page") and the optional domain prefix
+    // (e.g. "images.Photo" → "Photo").
     let ref_name = match kind {
         ReferenceKind::Concept => strip_concept_qualifiers(&raw_ref_name),
         ReferenceKind::Pipe => raw_ref_name,
@@ -298,24 +299,26 @@ pub(crate) fn resolve_reference(dom: &Node, query: &Query) -> Option<ResolvedRef
     })
 }
 
-/// Strip domain prefix and multiplicity suffix from a concept reference string.
+/// Strip domain prefix, presence marker and multiplicity suffix from a concept
+/// reference string.
 ///
 /// Examples:
 /// - `"Slide[]"` → `"Slide"`
 /// - `"Page[5]"` → `"Page"`
 /// - `"images.Photo"` → `"Photo"`
 /// - `"legal.Contract[]"` → `"Contract"`
+/// - `"Slide?"`, `"Slide??"`, `"Slide!"`, `"Slide?[]"` → `"Slide"`
 /// - `"Analysis"` → `"Analysis"` (unchanged)
 fn strip_concept_qualifiers(name: &str) -> String {
-    // Strip multiplicity suffix: everything from '[' onwards
-    let without_mult = match name.find('[') {
+    // Strip the suffixes: everything from the presence marker or '[' onwards
+    let without_suffix = match name.find(['?', '!', '[']) {
         Some(pos) => &name[..pos],
         None => name,
     };
     // Strip domain prefix: everything up to and including the last '.'
-    let without_domain = match without_mult.rfind('.') {
-        Some(pos) => &without_mult[pos + 1..],
-        None => without_mult,
+    let without_domain = match without_suffix.rfind('.') {
+        Some(pos) => &without_suffix[pos + 1..],
+        None => without_suffix,
     };
     without_domain.to_string()
 }
@@ -442,5 +445,19 @@ mod tests {
     #[test]
     fn strip_domain_prefix_and_multiplicity() {
         assert_eq!(strip_concept_qualifiers("legal.Contract[]"), "Contract");
+    }
+
+    #[test]
+    fn strip_presence_markers() {
+        for reference in [
+            "Slide?",
+            "Slide??",
+            "Slide!",
+            "Slide?[]",
+            "decks.Slide??",
+            "decks.Slide?[]",
+        ] {
+            assert_eq!(strip_concept_qualifiers(reference), "Slide", "{reference}");
+        }
     }
 }

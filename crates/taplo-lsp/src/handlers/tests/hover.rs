@@ -413,6 +413,24 @@ fn test_native_concept_registry_matches_current_language_surface() {
 }
 
 #[test]
+fn test_hover_native_concept_with_presence_marker() {
+    for output in ["Image?", "Image??", "Image?[]"] {
+        let src = format!(
+            "domain = \"test\"\n\n[pipe.draw]\ntype = \"PipeImgGen\"\noutput = \"{output}\"\n"
+        );
+        let offset = offset_inside_string(&src, &format!("output = \"{output}\""));
+
+        let (_dom, query) = parse_and_query(&src, offset);
+        let classified = classify_reference(&query).expect("should classify");
+        assert_eq!(classified.ref_name, "Image", "{output}");
+
+        let native = find_native_concept(&classified.ref_name).expect("Image is native");
+        let content = build_native_concept_hover(native);
+        assert!(content.contains("**Image** *(native)*"), "got: {content}");
+    }
+}
+
+#[test]
 fn test_hover_native_concept_with_multiplicity() {
     let src = r#"
 domain = "test"

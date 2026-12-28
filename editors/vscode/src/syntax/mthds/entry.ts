@@ -1,3 +1,4 @@
+import { INPUT_PRESENCE_MARKER, OUTPUT_PRESENCE_MARKER } from "./conceptRef";
 import { HINTS_KEY_PATH } from "./hintsHeader";
 import { PIPE_INPUTS_KEY_PATH } from "./pipeInputsHeader";
 
@@ -33,29 +34,41 @@ const pipeEntry = {
   },
 };
 
-// 2–3. output/refines = "ConceptType" or "domain.ConceptType" or "ConceptType[]"
-function makeConceptRefEntry(keyword: 'output' | 'refines') {
+// The value of a key that names a concept: `"domain.ConceptType[]"`. `marker` is the
+// source of the presence marker the position allows (conceptRef.ts), if any.
+function conceptValue(marker?: string) {
+  return (
+    '(")'
+    + '(?:([a-z][a-z0-9_]*)(\\.))?' // domain + dot (optional)
+    + '([A-Z][A-Za-z0-9]*)'         // ConceptName
+    + (marker ? `(${marker})?` : '()') // presence marker (optional)
+    + MULTIPLICITY
+    + '(")'
+  );
+}
+// The captures of a `(key) (=) conceptValue` match.
+const conceptEntryCaptures = {
+  1: { name: "support.type.property-name.mthds" },
+  2: { name: "punctuation.eq.mthds" },
+  3: { name: "punctuation.definition.string.begin.mthds" },
+  4: { name: "punctuation.separator.namespace.mthds" },
+  5: { name: "punctuation.separator.dot.mthds" },
+  6: { name: "entity.name.type.concept.mthds" },
+  7: { name: "punctuation.definition.presence.mthds" },
+  8: { name: "punctuation.definition.multiplicity.mthds" },
+  9: { name: "punctuation.definition.string.end.mthds" },
+};
+
+// 2–3. output/refines = "ConceptType" or "domain.ConceptType" or "ConceptType[]", and on
+// output alone a presence marker: "ConceptType?", "ConceptType??" or "ConceptType?[]"
+function makeConceptRefEntry(keyword: 'output' | 'refines', marker?: string) {
   return {
     name: `meta.entry.${keyword}-type.mthds`,
-    match:
-      `\\s*(${keyword})\\s*(=)\\s*(")`
-      + '(?:([a-z][a-z0-9_]*)(\\.))?' // domain + dot (optional)
-      + '([A-Z][A-Za-z0-9]*)'         // ConceptName
-      + MULTIPLICITY
-      + '(")',
-    captures: {
-      1: { name: "support.type.property-name.mthds" },
-      2: { name: "punctuation.eq.mthds" },
-      3: { name: "punctuation.definition.string.begin.mthds" },
-      4: { name: "punctuation.separator.namespace.mthds" },
-      5: { name: "punctuation.separator.dot.mthds" },
-      6: { name: "entity.name.type.concept.mthds" },
-      7: { name: "punctuation.definition.multiplicity.mthds" },
-      8: { name: "punctuation.definition.string.end.mthds" },
-    },
+    match: `\\s*(${keyword})\\s*(=)\\s*${conceptValue(marker)}`,
+    captures: conceptEntryCaptures,
   };
 }
-const outputEntry = makeConceptRefEntry('output');
+const outputEntry = makeConceptRefEntry('output', OUTPUT_PRESENCE_MARKER);
 const refinesEntry = makeConceptRefEntry('refines');
 
 // 4. type = "PipeType" (NEW)
@@ -236,22 +249,16 @@ const pipeRefEntry = {
 const NON_CONCEPT_KEYS = 'description|prompt|system_prompt|name|model_to_structure|unit|label|value|activity|action|output_filename|template_role|voice|language|pattern|format';
 const conceptValueEntry = {
   name: "meta.entry.concept-value.mthds",
-  match:
-    `\\s*((?!(?:${NON_CONCEPT_KEYS})\\b)[a-z][a-z0-9_]*)\\s*(=)\\s*(")`
-    + '(?:([a-z][a-z0-9_]*)(\\.))?' // domain + dot (optional)
-    + '([A-Z][A-Za-z0-9]*)'         // ConceptName
-    + MULTIPLICITY
-    + '(")',
-  captures: {
-    1: { name: "support.type.property-name.mthds" },
-    2: { name: "punctuation.eq.mthds" },
-    3: { name: "punctuation.definition.string.begin.mthds" },
-    4: { name: "punctuation.separator.namespace.mthds" },
-    5: { name: "punctuation.separator.dot.mthds" },
-    6: { name: "entity.name.type.concept.mthds" },
-    7: { name: "punctuation.definition.multiplicity.mthds" },
-    8: { name: "punctuation.definition.string.end.mthds" },
-  },
+  match: `\\s*((?!(?:${NON_CONCEPT_KEYS})\\b)[a-z][a-z0-9_]*)\\s*(=)\\s*${conceptValue()}`,
+  captures: conceptEntryCaptures,
+};
+// 11a. concept = "ConceptType?" (the concept of an expanded input slot, inline or under
+// `[pipe.x.inputs.slot]`), which takes the presence markers of an input. The catch-all
+// above takes none, since a capitalised word ending in "?" or "!" is prose elsewhere.
+const slotConceptKeyEntry = {
+  name: "meta.entry.concept-value.mthds",
+  match: `\\s*(concept)\\s*(=)\\s*${conceptValue(INPUT_PRESENCE_MARKER)}`,
+  captures: conceptEntryCaptures,
 };
 
 // 11b. inputs = { slot = "Concept", ... } (a pipe's input slots, inline form)
@@ -265,13 +272,8 @@ const conceptValueEntry = {
 // The section form, `[pipe.x.inputs]`, gets the same treatment from 11c.
 const inputSlotConceptEntry = {
   name: "meta.entry.concept-value.mthds",
-  match:
-    '\\s*([a-z][a-z0-9_]*)\\s*(=)\\s*(")'
-    + '(?:([a-z][a-z0-9_]*)(\\.))?' // domain + dot (optional)
-    + '([A-Z][A-Za-z0-9]*)'         // ConceptName
-    + MULTIPLICITY
-    + '(")',
-  captures: conceptValueEntry.captures,
+  match: `\\s*([a-z][a-z0-9_]*)\\s*(=)\\s*${conceptValue(INPUT_PRESENCE_MARKER)}`,
+  captures: conceptEntryCaptures,
 };
 // An expanded slot, `<slot> = { … }`, read as a slot whatever it is called: a slot
 // named `hints` keeps its concept, where #entryBegin would take its table for a
@@ -296,6 +298,17 @@ const expandedSlotEntry = {
     { include: "#value" },
   ],
 };
+// A slot called `output` whose reference an input slot refuses, such as
+// `output = "Text??"`: only the key is matched, so the value is read as a plain string
+// and never by outputEntry, whose markers are an output's.
+const outputSlotKeyEntry = {
+  name: "meta.entry.mthds",
+  match: '\\s*(output)\\s*(=)',
+  captures: {
+    1: { name: "support.type.property-name.mthds" },
+    2: { name: "punctuation.eq.mthds" },
+  },
+};
 const inputsEntry = {
   name: "meta.entry.inputs.mthds",
   begin: '\\s*(inputs)\\s*(=)\\s*(\\{)',
@@ -314,6 +327,7 @@ const inputsEntry = {
     { match: ",", name: "punctuation.separator.table.inline.mthds" },
     inputSlotConceptEntry,
     expandedSlotEntry,
+    outputSlotKeyEntry,
     { include: "#entryBegin" },
     { include: "#value" },
   ],
@@ -358,6 +372,7 @@ export const pipeInputsSection = {
     { include: "#comment" },
     sectionSlotConceptEntry,
     sectionExpandedSlotEntry,
+    outputSlotKeyEntry,
     { include: "#entryBegin" },
     { include: "#value" },
   ],
@@ -444,6 +459,7 @@ export const entryBegin = {
     promptLine,
     inputsEntry,
     hintsEntry,
+    slotConceptKeyEntry,
     conceptValueEntry,
     genericEntry,
   ],
