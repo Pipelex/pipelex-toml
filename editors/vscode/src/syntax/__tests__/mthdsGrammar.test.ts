@@ -286,6 +286,18 @@ describe('MTHDS TextMate grammar — presence markers', () => {
     expect(texts('punctuation.definition.presence.mthds')).toEqual(['?', '!', '?', '?', '?']);
   });
 
+  // A slot may be called `output`; its reference still takes the markers of an input.
+  it.each([
+    ['output = "Text!"', ['Text']],
+    ['output = "Text??"', []],
+  ])('reads the input slot %s as an input', (slot, concepts) => {
+    for (const text of [`inputs = { ${slot} }`, `[pipe.x.inputs]\n${slot}`]) {
+      const texts = (scope: string) => findTokensByScopeInLines(text, scope).map((t) => t.text);
+      expect(texts('entity.name.type.concept.mthds')).toEqual(concepts);
+      expect(texts('support.type.property-name.mthds')).toContain('output');
+    }
+  });
+
   // A reference the standard refuses is coloured as a plain string.
   it.each([
     ...['Text!', 'Text???', 'Text?!', 'Text[]?', 'Text[3]?', 'Text[]??', 'Text[]!', 'Text![]', 'Text?[3]', 'Text??[]']
@@ -303,6 +315,17 @@ describe('MTHDS TextMate grammar — presence markers', () => {
   ])('does NOT apply concept coloring to %s', (line) => {
     expect(findTokensByScope(line, 'entity.name.type.concept.mthds')).toEqual([]);
     expect(findTokensByScope(line, 'punctuation.definition.presence.mthds')).toEqual([]);
+  });
+});
+
+describe('MTHDS TextMate grammar — data injection in a prompt', () => {
+  it.each([
+    ['prompt = "Read @note"', '@', 'note'],
+    ['prompt = "Read @?note"', '@?', 'note'],
+    ['prompt = "Read @?note.title"', '@?', 'note.title'],
+  ])('tokenizes %s', (line, sigil, name) => {
+    expect(findTokensByScope(line, 'storage.modifier.mthds').map((t) => t.text)).toEqual([sigil]);
+    expect(findTokensByScope(line, 'variable.other.readwrite.mthds').map((t) => t.text)).toEqual([name]);
   });
 });
 

@@ -8,6 +8,7 @@
 ### Added
 
 - **The editor colours and resolves concept references with a presence marker, `X??` and `X?[]` included**: an output declared `X?`, `X??` or `X?[]` and an input slot declared `X?`, `X!` or `X?[]` are now coloured as the concept they name, with or without semantic tokens, where any marker left the whole reference coloured as a plain string. Hover and go-to-definition work on them too, in the extension and in `plxt lsp`, where they found no concept. A reference that MTHDS refuses, such as `X[]?`, `X?[3]`, `X??[]`, an output declared `X!` or an input declared `X??`, stays coloured as a plain string. `plxt lint` and `plxt fmt` are unchanged: they already accepted every form.
+- **`@?name` in a prompt is coloured as `@name` is**: the conditional insertion of an input that may be absent was left coloured as plain prompt text.
 
 ## [0.26.0] - 2026-12-27
 

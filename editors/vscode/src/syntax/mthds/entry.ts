@@ -298,6 +298,17 @@ const expandedSlotEntry = {
     { include: "#value" },
   ],
 };
+// A slot called `output` whose reference an input slot refuses, such as
+// `output = "Text??"`: only the key is matched, so the value is read as a plain string
+// and never by outputEntry, whose markers are an output's.
+const outputSlotKeyEntry = {
+  name: "meta.entry.mthds",
+  match: '\\s*(output)\\s*(=)',
+  captures: {
+    1: { name: "support.type.property-name.mthds" },
+    2: { name: "punctuation.eq.mthds" },
+  },
+};
 const inputsEntry = {
   name: "meta.entry.inputs.mthds",
   begin: '\\s*(inputs)\\s*(=)\\s*(\\{)',
@@ -316,6 +327,7 @@ const inputsEntry = {
     { match: ",", name: "punctuation.separator.table.inline.mthds" },
     inputSlotConceptEntry,
     expandedSlotEntry,
+    outputSlotKeyEntry,
     { include: "#entryBegin" },
     { include: "#value" },
   ],
@@ -360,6 +372,7 @@ export const pipeInputsSection = {
     { include: "#comment" },
     sectionSlotConceptEntry,
     sectionExpandedSlotEntry,
+    outputSlotKeyEntry,
     { include: "#entryBegin" },
     { include: "#value" },
   ],
