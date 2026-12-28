@@ -164,6 +164,28 @@ fn test_concept_with_multiplicity_suffix() {
     assert_eq!(result, Some(("concept".to_string(), "Slide".to_string())));
 }
 
+#[test]
+fn test_concept_with_presence_marker() {
+    let mthds_code = fixture!("concept_with_presence_markers.mthds");
+    for needle in [
+        r#"output = "Slide?""#,
+        r#"output = "Slide??""#,
+        r#"output = "Slide?[]""#,
+        r#"cover = "Slide?""#,
+        r#"title = "Slide!""#,
+        r#"slides = "Slide?[]""#,
+        r#"concept = "Slide?[]""#,
+    ] {
+        let offset = offset_inside_string(mthds_code, needle);
+        let result = simulate_handler(mthds_code, offset);
+        assert_eq!(
+            result,
+            Some(("concept".to_string(), "Slide".to_string())),
+            "{needle} should resolve to concept.Slide"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Expanded input slots: `notes = { concept = "Text", hints = { … } }`
 // ---------------------------------------------------------------------------

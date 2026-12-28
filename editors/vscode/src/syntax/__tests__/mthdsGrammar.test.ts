@@ -67,6 +67,7 @@ function expectConceptCaptures(
   dot: string | null,
   concept: string,
   multiplicity: string | null,
+  presence: string | null = null,
 ) {
   const texts = (scope: string) => findTokensByScope(line, scope).map((t) => t.text);
   expect(texts('punctuation.separator.namespace.mthds')).toEqual(domain === null ? [] : [domain]);
@@ -75,6 +76,7 @@ function expectConceptCaptures(
   expect(texts('punctuation.definition.multiplicity.mthds')).toEqual(
     multiplicity === null ? [] : [multiplicity],
   );
+  expect(texts('punctuation.definition.presence.mthds')).toEqual(presence === null ? [] : [presence]);
 }
 
 // ---------------------------------------------------------------------------
@@ -251,6 +253,82 @@ describe('MTHDS TextMate grammar — concept-value entry patterns (inputs etc.)'
   });
 });
 
+describe('MTHDS TextMate grammar — presence markers', () => {
+  it.each([
+    ['output = "Text?"', null, null, 'Text', null, '?'],
+    ['output = "Text??"', null, null, 'Text', null, '??'],
+    ['output = "Text?[]"', null, null, 'Text', '[]', '?'],
+    ['output = "legal.Contract?"', 'legal', '.', 'Contract', null, '?'],
+    ['output = "legal.Contract??"', 'legal', '.', 'Contract', null, '??'],
+    ['output = "legal.Contract?[]"', 'legal', '.', 'Contract', '[]', '?'],
+    ['inputs = { note = "Text?" }', null, null, 'Text', null, '?'],
+    ['inputs = { note = "Text!" }', null, null, 'Text', null, '!'],
+    ['inputs = { notes = "Text?[]" }', null, null, 'Text', '[]', '?'],
+    ['inputs = { notes = "legal.Contract?[]" }', 'legal', '.', 'Contract', '[]', '?'],
+    ['inputs = { notes = { concept = "Text?[]" } }', null, null, 'Text', '[]', '?'],
+    ['concept = "legal.Contract!"', 'legal', '.', 'Contract', null, '!'],
+  ])('tokenizes %s', (line, domain, dot, concept, multiplicity, presence) => {
+    expectConceptCaptures(line, domain, dot, concept, multiplicity, presence);
+  });
+
+  it('tokenizes the slots of a [pipe.x.inputs] section and of a slot section', () => {
+    const text = [
+      '[pipe.x.inputs]',
+      'action = "Text?"',
+      'tone = "Text!"',
+      'notes = "Text?[]"',
+      'extras = { concept = "Text?[]", hints = { intent = "prose" } }',
+      '[pipe.x.inputs.more]',
+      'concept = "Text?"',
+    ].join('\n');
+    const texts = (scope: string) => findTokensByScopeInLines(text, scope).map((t) => t.text);
+    expect(texts('entity.name.type.concept.mthds')).toEqual(['Text', 'Text', 'Text', 'Text', 'Text']);
+    expect(texts('punctuation.definition.presence.mthds')).toEqual(['?', '!', '?', '?', '?']);
+  });
+
+  // A slot may be called `output`; its reference still takes the markers of an input.
+  it.each([
+    ['output = "Text!"', ['Text']],
+    ['output = "Text??"', []],
+  ])('reads the input slot %s as an input', (slot, concepts) => {
+    for (const text of [`inputs = { ${slot} }`, `[pipe.x.inputs]\n${slot}`]) {
+      const texts = (scope: string) => findTokensByScopeInLines(text, scope).map((t) => t.text);
+      expect(texts('entity.name.type.concept.mthds')).toEqual(concepts);
+      expect(texts('support.type.property-name.mthds')).toContain('output');
+    }
+  });
+
+  // A reference the standard refuses is coloured as a plain string.
+  it.each([
+    ...['Text!', 'Text???', 'Text?!', 'Text[]?', 'Text[3]?', 'Text[]??', 'Text[]!', 'Text![]', 'Text?[3]', 'Text??[]']
+      .map((reference) => `output = "${reference}"`),
+    ...['Text??', 'Text!!', 'Text?!', 'Text[]?', 'Text[3]!', 'Text![]', 'Text?[3]', 'Text??[]'].flatMap((reference) => [
+      `inputs = { note = "${reference}" }`,
+      `inputs = { note = { concept = "${reference}" } }`,
+    ]),
+    'refines = "Text?"',
+    'refines = "Text??"',
+    'refines = "Text?[]"',
+    'title = "Ready?"',
+    'title = "Done!"',
+    'hints = { concept = "Ready?" }',
+  ])('does NOT apply concept coloring to %s', (line) => {
+    expect(findTokensByScope(line, 'entity.name.type.concept.mthds')).toEqual([]);
+    expect(findTokensByScope(line, 'punctuation.definition.presence.mthds')).toEqual([]);
+  });
+});
+
+describe('MTHDS TextMate grammar — data injection in a prompt', () => {
+  it.each([
+    ['prompt = "Read @note"', '@', 'note'],
+    ['prompt = "Read @?note"', '@?', 'note'],
+    ['prompt = "Read @?note.title"', '@?', 'note.title'],
+  ])('tokenizes %s', (line, sigil, name) => {
+    expect(findTokensByScope(line, 'storage.modifier.mthds').map((t) => t.text)).toEqual([sigil]);
+    expect(findTokensByScope(line, 'variable.other.readwrite.mthds').map((t) => t.text)).toEqual([name]);
+  });
+});
+
 describe('MTHDS TextMate grammar — input slots', () => {
   // A slot can be called anything, a key that never holds a concept elsewhere
   // included, in both the inline `inputs = { … }` form and the `[pipe.x.inputs]`
@@ -386,6 +464,12 @@ describe('MTHDS TextMate grammar — hints tables', () => {
       ['[pipe.x.hints]', 'stage = "Review"', '[pipe.y]', 'output = "Report"'],
       ['Report'],
     ],
+    ...['[pipe.hints]', '[ pipe . hints ]', '[pipe."hints"]'].map((header): [string, string[], string[]] => [
+      `a pipe called hints, declared as ${header}, but its output`,
+      [header, 'hints = { stage = "Review" }', 'output = "Report"'],
+      ['Report'],
+    ]),
+    ['the hints section of a pipe called hints', ['[pipe.hints.hints]', 'stage = "Review"'], []],
     [
       'a structure field called hints',
       ['[concept.Report.structure.hints]', 'type = "concept"', 'concept_ref = "Draft"'],
@@ -413,6 +497,18 @@ describe('MTHDS TextMate grammar — hints tables', () => {
   it('paints a hints section header as a table header', () => {
     const tokens = findTokensByScopeInLines('[pipe.x.hints]', 'support.type.property-name.table.mthds');
     expect(tokens.map((t) => t.text)).toEqual(['pipe', 'x', 'hints']);
+  });
+});
+
+describe('MTHDS TextMate grammar — date-times', () => {
+  // TOML takes a `T` or a space between the date and the time, and never a `|`.
+  it.each([
+    ['departure = 2026-01-31T09:00:00Z', ['2026-01-31T09:00:00Z']],
+    ['departure = 2026-01-31 09:00:00+01:00', ['2026-01-31 09:00:00+01:00']],
+    ['departure = 2026-01-31|09:00:00Z', []],
+  ])('reads %s', (line, expected) => {
+    const dateTimes = findTokensByScope(line, 'constant.other.time.datetime.offset.mthds');
+    expect(dateTimes.map((t) => t.text)).toEqual(expected);
   });
 });
 

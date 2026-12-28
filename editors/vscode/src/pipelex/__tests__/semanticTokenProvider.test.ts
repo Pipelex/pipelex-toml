@@ -289,6 +289,40 @@ describe('Output/refines concept references (no modifier)', () => {
   });
 });
 
+describe('Presence markers', () => {
+  async function conceptTexts(lines: string[]): Promise<string[]> {
+    const tokens = await getTokens(lines);
+    return tokens
+      .filter((t) => t.tokenType === TOKEN.mthdsConcept)
+      .map((t) => lines[t.line].substring(t.char, t.char + t.length));
+  }
+
+  it.each(['Contract?', 'Contract??', 'Contract?[]', 'legal.Contract??', 'legal.Contract?[]'])(
+    'colors the concept of output = "%s", not its marker',
+    async (reference) => {
+      expect(await conceptTexts([`output = "${reference}"`])).toEqual(['Contract']);
+    },
+  );
+
+  it.each(['Contract?', 'Contract!', 'Contract?[]', 'legal.Contract!', 'legal.Contract?[]'])(
+    'colors the concept of an input slot declared "%s", in every form',
+    async (reference) => {
+      expect(await conceptTexts([`inputs = { doc = "${reference}" }`])).toEqual(['Contract']);
+      expect(await conceptTexts([`inputs = { doc = { concept = "${reference}" } }`])).toEqual(['Contract']);
+      expect(await conceptTexts(['[pipe.x.inputs]', `doc = "${reference}"`])).toEqual(['Contract']);
+    },
+  );
+
+  // A reference the standard refuses is no concept: the grammar paints it as a string.
+  it.each([
+    ...['Text!', 'Text???', 'Text[]?', 'Text[3]?', 'Text[]??', 'Text![]', 'Text?[3]', 'Text??[]'].map((r) => `output = "${r}"`),
+    ...['Text??', 'Text?!', 'Text[]?', 'Text[]!', 'Text![]', 'Text?[3]', 'Text??[]'].map((r) => `inputs = { doc = "${r}" }`),
+    ...['Text?', 'Text??', 'Text?[]'].map((r) => `refines = "${r}"`),
+  ])('colors no concept in %s', async (line) => {
+    expect(await conceptTexts([line])).toEqual([]);
+  });
+});
+
 describe('Single-line inputs', () => {
   it('colors inputs = { photo = "native.Image" }', async () => {
     const tokens = await getTokens(['inputs = { photo = "native.Image" }']);
@@ -993,6 +1027,16 @@ describe('Hints tables', () => {
       { line: 2, char: 6, length: 5, tokenType: TOKEN.mthdsPipeName, tokenModifiers: DECLARATION_FLAG },
       { line: 3, char: 10, length: 6, tokenType: TOKEN.mthdsConcept, tokenModifiers: 0 },
     ]);
+  });
+
+  it.each(['[pipe.hints]', '[ pipe . hints ]', '[pipe."hints"]'])('colors a pipe called hints, declared as %s, as any pipe', async (header) => {
+    const tokens = await getTokens([header, 'output = "Review"']);
+
+    expect(tokens).toContainEqual({ line: 1, char: 10, length: 6, tokenType: TOKEN.mthdsConcept, tokenModifiers: 0 });
+  });
+
+  it('colors nothing in the hints of a pipe called hints', async () => {
+    expect(await getTokens(['[pipe.hints.hints]', 'output = "Review"'])).toEqual([]);
   });
 
   it('keeps an input slot called hints a slot', async () => {

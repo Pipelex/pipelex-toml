@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { HINTS_KEY_PATH } from '../syntax/mthds/hintsHeader';
+import { INPUT_PRESENCE_MARKER, OUTPUT_PRESENCE_MARKER } from '../syntax/mthds/conceptRef';
+import { HINTS_KEY_PATH, NOT_A_PIPE_CALLED_HINTS } from '../syntax/mthds/hintsHeader';
 import { PIPE_INPUTS_KEY_PATH } from '../syntax/mthds/pipeInputsHeader';
 
 // Token type indices — must match the order in the legend array
@@ -49,19 +50,31 @@ const INPUTS_TABLE_HEADER = new RegExp(`^\\s*\\[${PIPE_INPUTS_KEY_PATH}\\]`);
  * skipped until the next header. The key path is shared with the grammar's
  * `hintsSection` (syntax/mthds/hintsHeader.ts).
  */
-const HINTS_TABLE_HEADER = new RegExp(`^\\s*\\[${HINTS_KEY_PATH}\\]`);
+const HINTS_TABLE_HEADER = new RegExp(`^\\s*\\[${NOT_A_PIPE_CALLED_HINTS}${HINTS_KEY_PATH}\\]`);
 
 /** A bare key, anchored — the slot names and schema keys inside an inputs block. */
 const IDENTIFIER = /[A-Za-z0-9_-]+/y;
 
 /**
- * A concept reference as it appears between the quotes: an optional lowercase
- * domain prefix, the PascalCase concept name, an optional multiplicity suffix.
- *
- * This is the one place the concept-value grammar is written, shared by both slot
- * forms, so a later change to it (presence markers, say) lands in a single spot.
+ * The concept reference of an input slot as it appears between the quotes, in either
+ * slot form: an optional lowercase domain prefix, the PascalCase concept name, an
+ * optional presence marker and an optional multiplicity suffix. The markers are
+ * shared with the grammar (syntax/mthds/conceptRef.ts).
  */
-const CONCEPT_VALUE = /^(?:([a-z][a-z0-9_]*)\.)?([A-Z][A-Za-z0-9]*)(?:\[\d*\])?$/;
+const CONCEPT_VALUE = new RegExp(`^(?:([a-z][a-z0-9_]*)\\.)?([A-Z][A-Za-z0-9]*)${INPUT_PRESENCE_MARKER}?(?:\\[\\d*\\])?$`);
+
+/** The line of a pipe's `output`, whose reference takes the markers of an output. */
+const OUTPUT_ENTRY = conceptEntry('output', `${OUTPUT_PRESENCE_MARKER}?`);
+
+/** The line of a concept's `refines`, whose reference takes no marker. */
+const REFINES_ENTRY = conceptEntry('refines', '');
+
+/** The captures are everything up to the concept name, then the name. */
+function conceptEntry(key: string, marker: string): RegExp {
+    return new RegExp(
+        `^(\\s*${key}\\s*=\\s*"(?:[a-z][a-z0-9_]*\\.)?)([A-Z][A-Za-z0-9]*)${marker}(?:\\[\\d*\\])?"`
+    );
+}
 
 /**
  * A path into working memory as it appears between the quotes: a name, then zero or
@@ -395,13 +408,9 @@ export class PipelexSemanticTokensProvider implements vscode.DocumentSemanticTok
     }
 
     private analyzeOutputRefines(line: string, lineIndex: number, tokensBuilder: vscode.SemanticTokensBuilder) {
-        const match = /^(\s*)(output|refines)(\s*=\s*")(?:[a-z][a-z0-9_]*\.)?([A-Z][A-Za-z0-9]*)(?:\[\d*\])?"/.exec(line);
+        const match = OUTPUT_ENTRY.exec(line) ?? REFINES_ENTRY.exec(line);
         if (match) {
-            const valueStart = match[1].length + match[2].length + match[3].length;
-            // Find where the concept name starts within the value
-            const fullValue = line.substring(valueStart);
-            const conceptStart = fullValue.indexOf(match[4]);
-            tokensBuilder.push(lineIndex, valueStart + conceptStart, match[4].length, TOKEN_TYPES.mthdsConcept);
+            tokensBuilder.push(lineIndex, match[1].length, match[2].length, TOKEN_TYPES.mthdsConcept);
         }
     }
 

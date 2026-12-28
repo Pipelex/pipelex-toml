@@ -32,7 +32,7 @@ The light hues mirror the `pipelex-light` shiki theme in `mthds-ui` (`src/shiki/
 | **Concepts / Data Types** | Concept definitions, concept type references | `#4ECDC4` (teal/cyan) | `#0F766E` |
 | **Data Variables** | Variables (@var), native concept types | `#98FB98` (pale green) | `#15803D` |
 | **Model References** | Model field references (`$preset`, `@alias`, `~waterfall`) | `#FFB86C` (orange) | `#C2410C` |
-| **Template/Injection Markers** | Jinja delimiters `{{ }}`, data injection `@`, template vars `$`, escapes, arrows, HTML/Jinja tags | `#FF79C6` (magenta/pink) | `#C2255C` |
+| **Template/Injection Markers** | Jinja delimiters `{{ }}`, data injection `@` and `@?`, template vars `$`, escapes, arrows, HTML/Jinja tags | `#FF79C6` (magenta/pink) | `#C2255C` |
 | **Namespace Separator** | Domain/package address separators | `#7C7C9C` (muted) | `#6A6158` |
 | **Comments / Preprocessor** | Comments, preprocessor directives | `#6a9955` (green, italic) | `#008000` |
 | **Invalid Escape** | Illegal escape sequences | `#FF5555` (red, underline) | `#C00000` |

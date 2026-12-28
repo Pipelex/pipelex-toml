@@ -1,5 +1,6 @@
+// `@name` inserts a value, and `@?name` inserts it when there is one.
 export const dataInjection = {
-  match: "(@)([a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*)",
+  match: "(@\\??)([a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*)",
   captures: {
     1: {
       name: "storage.modifier.mthds",
