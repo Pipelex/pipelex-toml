@@ -67,6 +67,7 @@ function expectConceptCaptures(
   dot: string | null,
   concept: string,
   multiplicity: string | null,
+  presence: string | null = null,
 ) {
   const texts = (scope: string) => findTokensByScope(line, scope).map((t) => t.text);
   expect(texts('punctuation.separator.namespace.mthds')).toEqual(domain === null ? [] : [domain]);
@@ -75,6 +76,7 @@ function expectConceptCaptures(
   expect(texts('punctuation.definition.multiplicity.mthds')).toEqual(
     multiplicity === null ? [] : [multiplicity],
   );
+  expect(texts('punctuation.definition.presence.mthds')).toEqual(presence === null ? [] : [presence]);
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +250,59 @@ describe('MTHDS TextMate grammar — concept-value entry patterns (inputs etc.)'
 
     const keys = findTokensByScope(line, 'support.type.property-name.mthds');
     expect(keys.map((t) => t.text)).toEqual(['file_formats']);
+  });
+});
+
+describe('MTHDS TextMate grammar — presence markers', () => {
+  it.each([
+    ['output = "Text?"', null, null, 'Text', null, '?'],
+    ['output = "Text??"', null, null, 'Text', null, '??'],
+    ['output = "Text?[]"', null, null, 'Text', '[]', '?'],
+    ['output = "legal.Contract?"', 'legal', '.', 'Contract', null, '?'],
+    ['output = "legal.Contract??"', 'legal', '.', 'Contract', null, '??'],
+    ['output = "legal.Contract?[]"', 'legal', '.', 'Contract', '[]', '?'],
+    ['inputs = { note = "Text?" }', null, null, 'Text', null, '?'],
+    ['inputs = { note = "Text!" }', null, null, 'Text', null, '!'],
+    ['inputs = { notes = "Text?[]" }', null, null, 'Text', '[]', '?'],
+    ['inputs = { notes = "legal.Contract?[]" }', 'legal', '.', 'Contract', '[]', '?'],
+    ['inputs = { notes = { concept = "Text?[]" } }', null, null, 'Text', '[]', '?'],
+    ['concept = "legal.Contract!"', 'legal', '.', 'Contract', null, '!'],
+  ])('tokenizes %s', (line, domain, dot, concept, multiplicity, presence) => {
+    expectConceptCaptures(line, domain, dot, concept, multiplicity, presence);
+  });
+
+  it('tokenizes the slots of a [pipe.x.inputs] section and of a slot section', () => {
+    const text = [
+      '[pipe.x.inputs]',
+      'action = "Text?"',
+      'tone = "Text!"',
+      'notes = "Text?[]"',
+      'extras = { concept = "Text?[]", hints = { intent = "prose" } }',
+      '[pipe.x.inputs.more]',
+      'concept = "Text?"',
+    ].join('\n');
+    const texts = (scope: string) => findTokensByScopeInLines(text, scope).map((t) => t.text);
+    expect(texts('entity.name.type.concept.mthds')).toEqual(['Text', 'Text', 'Text', 'Text', 'Text']);
+    expect(texts('punctuation.definition.presence.mthds')).toEqual(['?', '!', '?', '?', '?']);
+  });
+
+  // A reference the standard refuses is coloured as a plain string.
+  it.each([
+    ...['Text!', 'Text???', 'Text?!', 'Text[]?', 'Text[3]?', 'Text[]??', 'Text[]!', 'Text![]', 'Text?[3]', 'Text??[]']
+      .map((reference) => `output = "${reference}"`),
+    ...['Text??', 'Text!!', 'Text?!', 'Text[]?', 'Text[3]!', 'Text![]', 'Text?[3]', 'Text??[]'].flatMap((reference) => [
+      `inputs = { note = "${reference}" }`,
+      `inputs = { note = { concept = "${reference}" } }`,
+    ]),
+    'refines = "Text?"',
+    'refines = "Text??"',
+    'refines = "Text?[]"',
+    'title = "Ready?"',
+    'title = "Done!"',
+    'hints = { concept = "Ready?" }',
+  ])('does NOT apply concept coloring to %s', (line) => {
+    expect(findTokensByScope(line, 'entity.name.type.concept.mthds')).toEqual([]);
+    expect(findTokensByScope(line, 'punctuation.definition.presence.mthds')).toEqual([]);
   });
 });
 

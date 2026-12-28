@@ -20,7 +20,9 @@ The legend is seven types and one modifier, `declaration`:
 
 A working-memory **path** — a binding step's `from = "invoice.total"`, or a dotted `batch_over = "catalog.pages"` — is coloured whole, as one data variable: a lowercase name, then field names after dots, which may carry capitals as the structure that declares them does. `from` is a common word, so the key alone says nothing; the steps array scanner below decides where it counts.
 
-A concept **value** is coloured on its bare name only: the domain prefix and the multiplicity suffix in `legal.Contract[]` are the grammar's job. The one place that grammar is written is the `CONCEPT_VALUE` regex, shared by every position that reads a concept value.
+A concept **value** is coloured on its bare name only: the domain prefix, the presence marker and the multiplicity suffix in `legal.Contract?[]` are the grammar's job, which scopes the last two as `punctuation.definition.presence.mthds` and `punctuation.definition.multiplicity.mthds`.
+
+**The presence markers depend on where the reference stands**, as the MTHDS standard has it. An `output` takes `X?`, `X??` and `X?[]`, and an input slot takes `X?`, `X!` and `X?[]`, in either slot form. `refines` takes none, and neither does the grammar's catch-all, since `title = "Ready?"` is prose. The grammar and the provider both read the markers from `editors/vscode/src/syntax/mthds/conceptRef.ts`. A reference the standard refuses, such as `X[]?`, `X?[3]`, `X??[]`, an output declared `X!` or an input declared `X??`, is coloured as a plain string. Nothing else in the editor or in `plxt lint` reports it: the bundled schema types a concept reference as any string, so the refusal is the validator's.
 
 ## The inputs block scanner
 
