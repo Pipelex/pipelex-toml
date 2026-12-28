@@ -1,10 +1,10 @@
 # Pipelex IDE Extension and `plxt` CLI Changelog
 
-## [Unreleased]
+## [0.26.1] - 2026-12-28
 
 ### Added
 
-- **The editor colours and resolves concept references with a presence marker, `X??` and `X?[]` included**: an output declared `X?`, `X??` or `X?[]` and an input slot declared `X?`, `X!` or `X?[]` are now coloured as the concept they name, with or without semantic tokens, where any marker left the whole reference coloured as a plain string. Hover and go-to-definition work on them too, in the extension and in `plxt lsp`, where they found no concept. A reference that MTHDS refuses, such as `X[]?`, `X?[3]`, `X??[]`, an output declared `X!` or an input declared `X??`, stays coloured as a plain string. `plxt lint` and `plxt fmt` are unchanged: they already accepted every form.
+- **The editor colours and resolves concept references with a presence marker, `X??` and `X?[]` included**: an output declared `X?`, `X??` or `X?[]` and an input slot declared `X?`, `X!` or `X?[]` are now coloured as the concept they name, with or without semantic tokens, where any marker left the whole reference coloured as a plain string. Hover and go-to-definition work on them too, in the extension and in `plxt lsp`, where they found no concept. A reference that MTHDS refuses, such as `X[]?`, `X?[3]`, `X??[]`, an output declared `X!` or an input declared `X??`, stays coloured as a plain string. `plxt lint` and `plxt fmt` are unchanged: they already accepted every form. (plxt 0.16.1)
 - **`@?name` in a prompt is coloured as `@name` is**: the conditional insertion of an input that may be absent was left coloured as plain prompt text.
 - **The method graph reads `X??` and `X?[]`, and shows every marker**: an output declared `X??` or `X?[]` and an input declared `X?[]` drew a warning in the graph's validation widget, the output was typed `Anything` and the input was left out of the graph. All are now drawn with no warning, and the detailed style writes a concept as the method does, `Text?`, `Text??`, `Text!` and `Text?[]` included, on its nodes, cards and detail panels.
 
