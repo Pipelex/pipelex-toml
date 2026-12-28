@@ -501,7 +501,7 @@ describe('MTHDS TextMate grammar — hints tables', () => {
 });
 
 describe('MTHDS TextMate grammar — date-times', () => {
-  // TOML separates the date from the time with a `T` or a space, and nothing else.
+  // TOML takes a `T` or a space between the date and the time, and never a `|`.
   it.each([
     ['departure = 2026-01-31T09:00:00Z', ['2026-01-31T09:00:00Z']],
     ['departure = 2026-01-31 09:00:00+01:00', ['2026-01-31 09:00:00+01:00']],

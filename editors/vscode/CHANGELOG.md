@@ -18,7 +18,7 @@
 ### Fixed
 
 - **A pipe called `hints` is coloured as any pipe**: `[pipe.hints]` was read as the header of a hints table, so the concepts of its `output` and its other keys were coloured as plain strings.
-- **A date-time written with a `|` is no longer coloured as one in a `.mthds` file**: `2026-01-31|09:00:00Z` is not a TOML date-time, whose separator is a `T` or a space.
+- **A date-time written with a `|` is no longer coloured as one in a `.mthds` file**: `2026-01-31|09:00:00Z` is not a TOML date-time.
 
 ## [0.26.0] - 2026-12-27
 
