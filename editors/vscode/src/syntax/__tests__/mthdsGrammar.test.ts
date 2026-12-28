@@ -500,6 +500,18 @@ describe('MTHDS TextMate grammar — hints tables', () => {
   });
 });
 
+describe('MTHDS TextMate grammar — date-times', () => {
+  // TOML separates the date from the time with a `T` or a space, and nothing else.
+  it.each([
+    ['departure = 2026-01-31T09:00:00Z', ['2026-01-31T09:00:00Z']],
+    ['departure = 2026-01-31 09:00:00+01:00', ['2026-01-31 09:00:00+01:00']],
+    ['departure = 2026-01-31|09:00:00Z', []],
+  ])('reads %s', (line, expected) => {
+    const dateTimes = findTokensByScope(line, 'constant.other.time.datetime.offset.mthds');
+    expect(dateTimes.map((t) => t.text)).toEqual(expected);
+  });
+});
+
 describe('MTHDS TextMate grammar — model reference patterns', () => {
   /** The prefix the line's model reference is highlighted with, and its highlighted name. */
   function modelParts(line: string) {
