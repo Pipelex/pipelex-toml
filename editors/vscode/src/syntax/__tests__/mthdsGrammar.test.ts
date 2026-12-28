@@ -464,6 +464,12 @@ describe('MTHDS TextMate grammar — hints tables', () => {
       ['[pipe.x.hints]', 'stage = "Review"', '[pipe.y]', 'output = "Report"'],
       ['Report'],
     ],
+    ...['[pipe.hints]', '[ pipe . hints ]', '[pipe."hints"]'].map((header): [string, string[], string[]] => [
+      `a pipe called hints, declared as ${header}, but its output`,
+      [header, 'hints = { stage = "Review" }', 'output = "Report"'],
+      ['Report'],
+    ]),
+    ['the hints section of a pipe called hints', ['[pipe.hints.hints]', 'stage = "Review"'], []],
     [
       'a structure field called hints',
       ['[concept.Report.structure.hints]', 'type = "concept"', 'concept_ref = "Draft"'],

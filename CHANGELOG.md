@@ -6,6 +6,16 @@
 
 - **The editor colours and resolves concept references with a presence marker, `X??` and `X?[]` included**: an output declared `X?`, `X??` or `X?[]` and an input slot declared `X?`, `X!` or `X?[]` are now coloured as the concept they name, with or without semantic tokens, where any marker left the whole reference coloured as a plain string. Hover and go-to-definition work on them too, in the extension and in `plxt lsp`, where they found no concept. A reference that MTHDS refuses, such as `X[]?`, `X?[3]`, `X??[]`, an output declared `X!` or an input declared `X??`, stays coloured as a plain string. `plxt lint` and `plxt fmt` are unchanged: they already accepted every form.
 - **`@?name` in a prompt is coloured as `@name` is**: the conditional insertion of an input that may be absent was left coloured as plain prompt text.
+- **The method graph reads `X??` and `X?[]`, and shows every marker**: an output declared `X??` or `X?[]` and an input declared `X?[]` drew a warning in the graph's validation widget, the output was typed `Anything` and the input was left out of the graph. All are now drawn with no warning, and the detailed style writes a concept as the method does, `Text?`, `Text??`, `Text!` and `Text?[]` included, on its nodes, cards and detail panels.
+
+### Changed
+
+- **The method graph and the `api` validation backend move to the current Pipelex packages**: `@pipelex/mthds-ui` goes from `0.81.0` to `0.87.0`, `@pipelex/sdk` from `0.95.0` to `0.98.0` and `mthds` from `^0.49.0` to `^0.52.0`, with the form kernel `@pipelex/mthds-form` from `0.56` to `0.61`, so the extension carries one copy of `mthds` where it carried two. A `.mthds` graph names a pipe's input as the pipe declares it, where it used the name the value had where it was made. A run's graph draws a failed step that gave no value, and rings only the pipe at fault, where every controller above it wore the ring too. In a run's detail panel, a picture is sized to its column, a text holding HTML is formatted with its source one toggle away, and a list of records inside a structure is a table.
+
+### Fixed
+
+- **A pipe called `hints` is coloured as any pipe**: `[pipe.hints]` was read as the header of a hints table, so the concepts of its `output` and its other keys were coloured as plain strings.
+- **A date-time written with a `|` is no longer coloured as one in a `.mthds` file**: `2026-01-31|09:00:00Z` is not a TOML date-time, whose separator is a `T` or a space.
 
 ## [0.26.0] - 2026-12-27
 

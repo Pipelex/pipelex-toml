@@ -1029,6 +1029,16 @@ describe('Hints tables', () => {
     ]);
   });
 
+  it.each(['[pipe.hints]', '[ pipe . hints ]', '[pipe."hints"]'])('colors a pipe called hints, declared as %s, as any pipe', async (header) => {
+    const tokens = await getTokens([header, 'output = "Review"']);
+
+    expect(tokens).toContainEqual({ line: 1, char: 10, length: 6, tokenType: TOKEN.mthdsConcept, tokenModifiers: 0 });
+  });
+
+  it('colors nothing in the hints of a pipe called hints', async () => {
+    expect(await getTokens(['[pipe.hints.hints]', 'output = "Review"'])).toEqual([]);
+  });
+
   it('keeps an input slot called hints a slot', async () => {
     const tokens = await getTokens(['[pipe.y.inputs]', 'hints = "Text"']);
 

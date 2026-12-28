@@ -8,10 +8,10 @@ import { buildStaticGraphSpecFromToml, staticDiagnosticsToValidationIssues } fro
  * static builder, and its diagnostics reach the graph's validation widget as
  * warnings. These cases run the real builder over entries of the vendored
  * corpus (`test-data/mthds-corpus/`), so a pin that cannot read an outcome
- * table, an input-slot key such as `file_formats`, or a pipe's `action` and
- * `hints` fails here rather than in a
- * graph a person has to open: a table outcome's pipe vanishing from the graph,
- * or a valid slot drawing a warning that says the runtime refuses the bundle.
+ * table, an input-slot key such as `file_formats`, a pipe's `action` and `hints`
+ * or a presence marker fails here rather than in a graph a person has to open: a
+ * table outcome's pipe vanishing from the graph, or a valid slot drawing a warning
+ * that says the runtime refuses the bundle.
  */
 
 const CORPUS_ENTRIES = join(__dirname, '..', '..', '..', '..', '..', 'test-data', 'mthds-corpus', 'entries');
@@ -123,5 +123,62 @@ describe('static graph over the MTHDS 10.0.0 audio entries', () => {
 
         expect(built.diagnostics).toEqual([]);
         expect(pipeCodes(built)).toContain(pipeCode);
+    });
+});
+
+describe('static graph over the presence markers of MTHDS 13.0.0 and 14.0.0', () => {
+    // The vendored corpus holds neither form yet, so the method is written here.
+    const METHOD = `
+domain = "lookbook"
+main_pipe = "make_lookbook"
+
+[pipe.make_lookbook]
+type = "PipeSequence"
+description = "Draw each product and present the drawings that exist"
+inputs = { products = "Text[]" }
+output = "Text"
+steps = [
+  { pipe = "draw_product", batch_over = "products", batch_as = "product", result = "drawings" },
+  { pipe = "present_drawings", result = "lookbook" },
+]
+
+[pipe.draw_product]
+type = "PipeImgGen"
+description = "Draw one product, or go on without it"
+inputs = { product = "Text" }
+output = "Image??"
+prompt = "Draw $product"
+
+[pipe.present_drawings]
+type = "PipeLLM"
+description = "Present the drawings that exist"
+inputs = { drawings = "Image?[]" }
+output = "Text"
+prompt = "{% for drawing in drawings %}{% if drawing %}{{ drawing }}{% endif %}{% endfor %}"
+`;
+
+    it('draws `X??` and `X?[]` with no warning for the graph widget', () => {
+        const built = buildStaticGraphSpecFromToml([METHOD]);
+
+        expect(built.diagnostics).toEqual([]);
+        expect(staticDiagnosticsToValidationIssues(built.diagnostics)).toEqual([]);
+        expect(pipeCodes(built)).toEqual(expect.arrayContaining(['make_lookbook', 'draw_product', 'present_drawings']));
+    });
+
+    it('keeps the concept, and the input, that the markers are written on', () => {
+        const nodes = buildStaticGraphSpecFromToml([METHOD]).spec?.nodes ?? [];
+        const io = (pipeCode: string) => nodes.find(node => node.pipe_code === pipeCode)?.io;
+
+        expect(io('draw_product')?.outputs).toEqual([expect.objectContaining({ concept: 'Image' })]);
+        expect(io('present_drawings')?.inputs).toEqual([
+            expect.objectContaining({ name: 'drawings', concept: 'Image', multiplicity: true }),
+        ]);
+    });
+
+    it('carries both markers to the pipe registry, where the renderer reads them', () => {
+        const registry = buildStaticGraphSpecFromToml([METHOD]).spec?.pipe_registry ?? {};
+
+        expect(registry['lookbook.draw_product']).toMatchObject({ output: { presence: 'tolerant' } });
+        expect(registry['lookbook.present_drawings']).toMatchObject({ inputs: { drawings: { optional_items: true } } });
     });
 });
