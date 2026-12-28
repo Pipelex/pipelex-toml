@@ -161,6 +161,55 @@ output = "Slide[]"
 }
 `;
 
+exports[`corpus snapshots (committed expected outputs) > format goto-definition/concept_with_presence_markers.mthds 1`] = `
+{
+  "changed": true,
+  "diagnostics": [],
+  "formatted": "domain = "decks"
+
+[concept.Slide]
+description = "A single slide"
+
+[pipe.pick_cover]
+type        = "PipeLLM"
+description = "Pick the cover, if the deck has one"
+inputs      = { title = "Slide!" }
+output      = "Slide?"
+prompt      = "Pick the cover after $title."
+
+[pipe.draw_slide]
+type        = "PipeLLM"
+description = "Draw one slide, or say why it failed"
+inputs      = { cover = "Slide?" }
+output      = "Slide??"
+prompt      = "Draw a slide in the style of @?cover."
+
+[pipe.draw_deck]
+type = "PipeSequence"
+description = "Draw every slide, keeping the place of the missing ones"
+inputs = { covers = "Slide[]" }
+output = "Slide?[]"
+steps = [
+  { pipe = "draw_slide", batch_over = "covers", batch_as = "cover", result = "slides" },
+]
+
+[pipe.review_deck]
+type        = "PipeLLM"
+description = "Review the slides that exist"
+inputs      = { slides = "Slide?[]" }
+output      = "Text"
+prompt      = "{% for slide in slides %}{% if slide %}{{ slide }}{% endif %}{% endfor %}"
+
+[pipe.count_slides]
+type        = "PipeLLM"
+description = "Count the slides that exist"
+inputs      = { drawn = { concept = "Slide?[]", hints = { intent = "prose" } } }
+output      = "Text"
+prompt      = "{% for slide in drawn %}{% if slide %}{{ slide }}{% endif %}{% endfor %}"
+",
+}
+`;
+
 exports[`corpus snapshots (committed expected outputs) > format goto-definition/document_comparison.mthds 1`] = `
 {
   "changed": false,
@@ -757,6 +806,8 @@ exports[`corpus snapshots (committed expected outputs) > lint goto-definition/co
   },
 ]
 `;
+
+exports[`corpus snapshots (committed expected outputs) > lint goto-definition/concept_with_presence_markers.mthds 1`] = `[]`;
 
 exports[`corpus snapshots (committed expected outputs) > lint goto-definition/document_comparison.mthds 1`] = `[]`;
 
