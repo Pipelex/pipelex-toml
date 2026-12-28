@@ -464,6 +464,12 @@ describe('MTHDS TextMate grammar — hints tables', () => {
       ['[pipe.x.hints]', 'stage = "Review"', '[pipe.y]', 'output = "Report"'],
       ['Report'],
     ],
+    ...['[pipe.hints]', '[ pipe . hints ]', '[pipe."hints"]'].map((header): [string, string[], string[]] => [
+      `a pipe called hints, declared as ${header}, but its output`,
+      [header, 'hints = { stage = "Review" }', 'output = "Report"'],
+      ['Report'],
+    ]),
+    ['the hints section of a pipe called hints', ['[pipe.hints.hints]', 'stage = "Review"'], []],
     [
       'a structure field called hints',
       ['[concept.Report.structure.hints]', 'type = "concept"', 'concept_ref = "Draft"'],
@@ -491,6 +497,18 @@ describe('MTHDS TextMate grammar — hints tables', () => {
   it('paints a hints section header as a table header', () => {
     const tokens = findTokensByScopeInLines('[pipe.x.hints]', 'support.type.property-name.table.mthds');
     expect(tokens.map((t) => t.text)).toEqual(['pipe', 'x', 'hints']);
+  });
+});
+
+describe('MTHDS TextMate grammar — date-times', () => {
+  // TOML takes a `T` or a space between the date and the time, and never a `|`.
+  it.each([
+    ['departure = 2026-01-31T09:00:00Z', ['2026-01-31T09:00:00Z']],
+    ['departure = 2026-01-31 09:00:00+01:00', ['2026-01-31 09:00:00+01:00']],
+    ['departure = 2026-01-31|09:00:00Z', []],
+  ])('reads %s', (line, expected) => {
+    const dateTimes = findTokensByScope(line, 'constant.other.time.datetime.offset.mthds');
+    expect(dateTimes.map((t) => t.text)).toEqual(expected);
   });
 });
 

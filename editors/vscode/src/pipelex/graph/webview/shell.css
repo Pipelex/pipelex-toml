@@ -78,12 +78,13 @@ body.vscode-high-contrast-light {
    components that happen to render.
 
    The kernel's optional tokens are deliberately absent: `--link`,
-   `--selected`, the heading tokens, the panel tokens and `--action-shadow`,
-   which a branding host writes a team's accent and app style onto. Each read
-   carries the value it replaced, and those values already follow this block
-   (`--link` and `--selected` through `--primary`, `--panel-fill` and
-   `--panel-edge` through `--card` and `--border`) or are a face, a weight or
-   a shadow no theme changes. The same test holds that list. */
+   `--selected`, the heading tokens, the panel tokens, `--action-shadow` and
+   the `--file-*` colours of an input's file badge, which a branding host
+   writes a team's accent and app style onto. Each read carries the value it
+   replaced, and those values already follow this block (`--link` and
+   `--selected` through `--primary`, `--panel-fill` and `--panel-edge` through
+   `--card` and `--border`) or are a face, a weight, a shadow or a file
+   format's colour no theme changes. The same test holds that list. */
 .react-flow-container {
     /* Surfaces and the text on them. */
     --background: var(--surface-panel);

@@ -1,5 +1,5 @@
 import { INPUT_PRESENCE_MARKER, OUTPUT_PRESENCE_MARKER } from "./conceptRef";
-import { HINTS_KEY_PATH } from "./hintsHeader";
+import { HINTS_KEY_PATH, NOT_A_PIPE_CALLED_HINTS } from "./hintsHeader";
 import { PIPE_INPUTS_KEY_PATH } from "./pipeInputsHeader";
 
 const BARE_KEY = `(?:[A-Za-z0-9_+-]+)`;
@@ -434,7 +434,7 @@ const hintsEntry = {
 };
 export const hintsSection = {
   name: "meta.table.hints.mthds",
-  begin: `^\\s*(\\[)(${HINTS_KEY_PATH})(\\])`,
+  begin: `^\\s*(\\[)${NOT_A_PIPE_CALLED_HINTS}(${HINTS_KEY_PATH})(\\])`,
   end: `(?=^\\s*(?:\\[|[+~]{3,}\\s*$))`,
   beginCaptures: pipeInputsSection.beginCaptures,
   patterns: [{ include: "#commentDirective" }, ...hintsTablePatterns],

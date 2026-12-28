@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { INPUT_PRESENCE_MARKER, OUTPUT_PRESENCE_MARKER } from '../syntax/mthds/conceptRef';
-import { HINTS_KEY_PATH } from '../syntax/mthds/hintsHeader';
+import { HINTS_KEY_PATH, NOT_A_PIPE_CALLED_HINTS } from '../syntax/mthds/hintsHeader';
 import { PIPE_INPUTS_KEY_PATH } from '../syntax/mthds/pipeInputsHeader';
 
 // Token type indices — must match the order in the legend array
@@ -50,7 +50,7 @@ const INPUTS_TABLE_HEADER = new RegExp(`^\\s*\\[${PIPE_INPUTS_KEY_PATH}\\]`);
  * skipped until the next header. The key path is shared with the grammar's
  * `hintsSection` (syntax/mthds/hintsHeader.ts).
  */
-const HINTS_TABLE_HEADER = new RegExp(`^\\s*\\[${HINTS_KEY_PATH}\\]`);
+const HINTS_TABLE_HEADER = new RegExp(`^\\s*\\[${NOT_A_PIPE_CALLED_HINTS}${HINTS_KEY_PATH}\\]`);
 
 /** A bare key, anchored — the slot names and schema keys inside an inputs block. */
 const IDENTIFIER = /[A-Za-z0-9_-]+/y;
